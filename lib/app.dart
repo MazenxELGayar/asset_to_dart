@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:yaml/yaml.dart';
 
 part 'models/asset_config.dart';
+
 part 'functions/parse_assets_from_pubspec.dart';
 
 Future<void> runAssetGen(List<String> args) async {
@@ -29,10 +30,10 @@ Future<void> runAssetGen(List<String> args) async {
 
   if (config.allInOne) {
     print("📝 Generating all-in-one assets file...");
-    await AssetGeneratorHelper.generateAllInOne(assets, config.outputDirectory);
+    await AssetGeneratorHelper.generateAllInOne(assets, config);
   } else {
     print("📝 Generating separate assets files...");
-    await AssetGeneratorHelper.generateSeparate(assets, config.outputDirectory);
+    await AssetGeneratorHelper.generateSeparate(assets, config);
   }
 
   print("✅ Asset generation completed!");

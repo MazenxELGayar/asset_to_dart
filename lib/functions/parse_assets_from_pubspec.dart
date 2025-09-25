@@ -77,12 +77,12 @@ abstract class AssetGeneratorHelper {
   /// Generate a single aggregated file: assets.gen.dart
   static Future<void> generateAllInOne(
     List<String> assetEntries,
-    Directory outputDir,
+    AssetConfig config,
   ) async {
     final assets = await _expandAssetEntries(assetEntries);
 
-    if (!outputDir.existsSync()) {
-      outputDir.createSync(recursive: true);
+    if (!config.outputDirectory.existsSync()) {
+      config.outputDirectory.createSync(recursive: true);
     }
 
     // Group by first meaningful folder (after "assets" if present)
@@ -129,8 +129,7 @@ abstract class AssetGeneratorHelper {
       final paths = entry.value;
       final className = _pascalCaseSafe(group == 'root' ? 'AssetsRoot' : group);
 
-      sb.writeln('class $className {');
-      sb.writeln('  const $className();');
+      sb.writeln('abstract class $className {');
 
       // field name uniqueness map
       final used = <String, int>{};
@@ -144,7 +143,7 @@ abstract class AssetGeneratorHelper {
         } else {
           used[fieldName] = 1;
         }
-        sb.writeln("  final String $fieldName = '$path';");
+        sb.writeln("  static const String $fieldName = '$path';");
       }
 
       sb.writeln('}');
@@ -152,7 +151,7 @@ abstract class AssetGeneratorHelper {
     }
 
     final outFile = File(
-      '${outputDir.path}${Platform.pathSeparator}assets.gen.dart',
+      '${config.outputDirectory.path}${Platform.pathSeparator}assets.gen.dart',
     );
     outFile.writeAsStringSync(sb.toString());
   }
@@ -160,61 +159,49 @@ abstract class AssetGeneratorHelper {
   /// Generate separate files per group + a master aggregator file (assets.gen.dart)
   static Future<void> generateSeparate(
     List<String> assetEntries,
-    Directory outputDir,
+    AssetConfig config,
   ) async {
     final assets = await _expandAssetEntries(assetEntries);
 
-    if (!outputDir.existsSync()) {
-      outputDir.createSync(recursive: true);
+    if (!config.outputDirectory.existsSync()) {
+      config.outputDirectory.createSync(recursive: true);
     }
 
-    // Grouping like above
+    // Group by first folder
     final Map<String, List<String>> groups = {};
-
     for (final a in assets) {
       final normalized = a.replaceAll('\\', '/');
       final segments = normalized.split('/');
       String group;
       if (segments.isNotEmpty && segments[0] == 'assets') {
-        if (segments.length >= 3) {
-          group = segments[1];
-        } else if (segments.length == 2) {
-          group = 'root';
-        } else {
-          group = 'root';
-        }
+        group = (segments.length >= 3) ? segments[1] : 'root';
       } else {
         group = segments.isNotEmpty ? segments[0] : 'root';
       }
       groups.putIfAbsent(group, () => []).add(normalized);
     }
 
-    final imports = <String>[];
-    final aggregatorSb = StringBuffer();
-    aggregatorSb.writeln('// GENERATED CODE - DO NOT MODIFY BY HAND');
-    aggregatorSb.writeln('// Aggregator for per-folder asset files');
-    aggregatorSb.writeln();
-
-    // Create each group's file
     for (final entry in groups.entries) {
       final group = entry.key;
       final paths = entry.value;
-      final fileSafeName = _fileNameSafe(group);
-      final fileName = '${fileSafeName}_assets.gen.dart';
-      final filePath = '${outputDir.path}${Platform.pathSeparator}$fileName';
-      imports.add(fileName);
 
-      final className = _pascalCaseSafe(group == 'root' ? 'AssetsRoot' : group);
+      // Class name
+      final baseClass = _pascalCaseSafe(group == 'root' ? 'AssetsRoot' : group);
+      final className = '${config.preClass}$baseClass${config.postClass}';
+
+      // File name
+      final fileName =
+          '${_snakeCase(config.preClass)}_${_snakeCase(group)}${config.postClass.isNotEmpty ? "_${_snakeCase(config.postClass)}" : ""}.g.dart';
+      final filePath =
+          '${config.outputDirectory.path}${Platform.pathSeparator}$fileName';
 
       final sb = StringBuffer();
       sb.writeln('// GENERATED CODE - DO NOT MODIFY BY HAND');
       sb.writeln('// Assets for group: $group');
       sb.writeln();
-      sb.writeln('class $className {');
-      sb.writeln('  const $className();');
+      sb.writeln('abstract class $className {');
 
       final used = <String, int>{};
-
       for (final path in paths) {
         final base = _basenameWithoutExtension(path);
         var fieldName = _sanitizeFieldName(base);
@@ -224,7 +211,7 @@ abstract class AssetGeneratorHelper {
         } else {
           used[fieldName] = 1;
         }
-        sb.writeln("  final String $fieldName = '$path';");
+        sb.writeln("  static const String $fieldName = '$path';");
       }
 
       sb.writeln('}');
@@ -232,29 +219,6 @@ abstract class AssetGeneratorHelper {
 
       File(filePath).writeAsStringSync(sb.toString());
     }
-
-    // Build aggregator that imports local files and exposes a single Assets class
-    for (final file in imports) {
-      aggregatorSb.writeln("import '$file';");
-    }
-    aggregatorSb.writeln();
-    aggregatorSb.writeln('class Assets {');
-    aggregatorSb.writeln('  Assets._();');
-
-    for (final group in groups.keys) {
-      final fieldName = _camelCaseSafe(group == 'root' ? 'assets' : group);
-      final className = _pascalCaseSafe(group == 'root' ? 'AssetsRoot' : group);
-      aggregatorSb.writeln(
-        '  static const $className $fieldName = $className();',
-      );
-    }
-
-    aggregatorSb.writeln('}');
-
-    final masterFile = File(
-      '${outputDir.path}${Platform.pathSeparator}assets.gen.dart',
-    );
-    masterFile.writeAsStringSync(aggregatorSb.toString());
   }
 
   /* ----------------- Helpers ----------------- */
@@ -272,25 +236,30 @@ abstract class AssetGeneratorHelper {
   }
 
   static String _sanitizeFieldName(String raw) {
+    // Remove invalid chars, normalize
     var s = raw.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_');
     if (s.isEmpty) s = 'asset';
-    // make camelCase
+
+    // Always convert to camelCase
     s = _toCamelCaseFromUnderscore(s);
-    // if starts with digit prefix underscore
+
+    // Ensure valid Dart identifier
     if (RegExp(r'^[0-9]').hasMatch(s)) s = '_$s';
+
     return s;
   }
 
-  static String _toCamelCaseFromUnderscore(String s) {
-    final parts =
-        s.split(RegExp(r'[_\-\s]+')).where((p) => p.isNotEmpty).toList();
-    if (parts.isEmpty) return s;
+  static String _toCamelCaseFromUnderscore(String input) {
+    final parts = input.split(RegExp(r'[_\-\s]+'));
+    if (parts.isEmpty) return input;
+
     final first = parts.first.toLowerCase();
-    final rest = parts
-        .skip(1)
-        .map((p) => p[0].toUpperCase() + p.substring(1).toLowerCase())
-        .join();
-    return '$first$rest';
+    final rest = parts.skip(1).map((p) {
+      if (p.isEmpty) return '';
+      return p[0].toUpperCase() + p.substring(1).toLowerCase();
+    }).join();
+
+    return first + rest;
   }
 
   static String _camelCaseSafe(String raw) {
@@ -310,10 +279,8 @@ abstract class AssetGeneratorHelper {
     return RegExp(r'^[0-9]').hasMatch(joined) ? 'N$joined' : joined;
   }
 
-  static String _fileNameSafe(String raw) {
-    var s = raw.replaceAll(RegExp(r'[^A-Za-z0-9_\-]'), '_').toLowerCase();
-    if (s.isEmpty) s = 'assets';
-    if (RegExp(r'^[0-9]').hasMatch(s)) s = 'a_$s';
-    return s;
+  static String _snakeCase(String input) {
+    final regex = RegExp(r'(?<=[a-z])[A-Z]');
+    return input.replaceAllMapped(regex, (m) => '_${m.group(0)}').toLowerCase();
   }
 }

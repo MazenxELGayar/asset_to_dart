@@ -94,6 +94,8 @@ asset_to_dart
 --output <path>         Set output directory (default: lib/generated/assets)
 --help, -h              Show help message
 --verbose, -v           Enable verbose logging
+--pre-class <name>       Prefix for generated class names (default: App).
+--post-class <name>      Suffix for generated class names (default: "").
 ```
 
 ---
