@@ -151,6 +151,113 @@ You can bind the CLI to a keyboard shortcut for faster usage:
 6. You can now generate assets directly with your shortcut inside Android Studio 🎉
 
 ---
+Here’s a clean **README-ready section** you can paste directly under the Android Studio section.
+
+It matches your style and keeps everything consistent 👌
+
+---
+
+# ⚡ VS Code / Cursor Integration
+
+You can run `asset_to_dart` directly from VS Code or Cursor using **Tasks** and optionally bind it to a keyboard shortcut.
+
+---
+
+## ✅ Step 1 — Create `tasks.json`
+
+Inside your project, create:
+
+```
+.vscode/tasks.json
+```
+
+If it doesn’t exist:
+
+1. Press `Ctrl + Shift + P`
+2. Type: **Tasks: Configure Task**
+3. Select **Create tasks.json from template**
+4. Choose **Others**
+
+---
+
+## Option A — Using system `dart`
+
+```json
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "asset_to_dart",
+      "type": "shell",
+      "command": "dart run asset_to_dart",
+      "group": "build"
+    }
+  ]
+}
+```
+
+---
+
+## Option B — Using FVM (Recommended for FVM projects)
+
+```json
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "asset_to_dart",
+      "type": "shell",
+      "command": "fvm dart run asset_to_dart",
+      "group": "build"
+    }
+  ]
+}
+```
+
+With flags example:
+
+```json
+"command": "fvm dart run asset_to_dart --separate --verbose"
+```
+
+---
+
+## ▶️ Run the Task
+
+* Press `Ctrl + Shift + P`
+* Or open Command Palette → **Run Task**
+* Select: `asset_to_dart`
+
+---
+
+## 🎹 Optional — Add a Keyboard Shortcut
+
+1. Open **File → Preferences → Keyboard Shortcuts**
+2. Search for:
+
+   ```
+   Run Task
+   ```
+3. Assign a shortcut.
+4. Select your `asset_to_dart` task.
+
+---
+
+# 🚀 Cursor Users
+
+Cursor uses the same VS Code task system.
+
+Just create:
+
+```
+.vscode/tasks.json
+```
+
+And use the same configuration shown above.
+
+No additional setup required.
+
+---
 
 ## 🛠 Development
 

@@ -235,20 +235,6 @@ abstract class AssetGeneratorHelper {
     return (dot > 0) ? b.substring(0, dot) : b;
   }
 
-  static String _sanitizeFieldName(String raw) {
-    // Remove invalid chars, normalize
-    var s = raw.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_');
-    if (s.isEmpty) s = 'asset';
-
-    // Always convert to camelCase
-    s = _toCamelCaseFromUnderscore(s);
-
-    // Ensure valid Dart identifier
-    if (RegExp(r'^[0-9]').hasMatch(s)) s = '_$s';
-
-    return s;
-  }
-
   static String _toCamelCaseFromUnderscore(String input) {
     final parts = input.split(RegExp(r'[_\-\s]+'));
     if (parts.isEmpty) return input;
@@ -282,5 +268,52 @@ abstract class AssetGeneratorHelper {
   static String _snakeCase(String input) {
     final regex = RegExp(r'(?<=[a-z])[A-Z]');
     return input.replaceAllMapped(regex, (m) => '_${m.group(0)}').toLowerCase();
+  }
+
+  static String _sanitizeFieldName(String raw) {
+    // Remove invalid chars
+    var s = raw.replaceAll(RegExp(r'[^A-Za-z0-9_]'), '_');
+    if (s.isEmpty) s = 'asset';
+
+    // If it's already camelCase or PascalCase, split properly
+    s = _splitAndCamel(s);
+
+    // Ensure valid Dart identifier
+    if (RegExp(r'^[0-9]').hasMatch(s)) s = '_$s';
+
+    return s;
+  }
+
+  /// Converts "Play", "networkConnection", "noNetworkConnection"
+  /// into proper camelCase identifiers.
+  static String _splitAndCamel(String input) {
+    // Split on underscores, hyphens, or case changes
+    final parts = input.split(RegExp(r'[_\-\s]+'))
+      ..removeWhere((p) => p.isEmpty);
+
+    if (parts.isEmpty) return input;
+
+    // If no underscores and contains uppercase, split by case change
+    if (parts.length == 1) {
+      parts.clear();
+      final buffer = StringBuffer();
+      for (var i = 0; i < input.length; i++) {
+        final c = input[i];
+        if (i > 0 && c.toUpperCase() == c && c != '_' && c != '-') {
+          parts.add(buffer.toString());
+          buffer.clear();
+        }
+        buffer.write(c);
+      }
+      if (buffer.isNotEmpty) parts.add(buffer.toString());
+    }
+
+    final first = parts.first.toLowerCase();
+    final rest = parts.skip(1).map((p) {
+      if (p.isEmpty) return '';
+      return p[0].toUpperCase() + p.substring(1);
+    }).join();
+
+    return first + rest;
   }
 }
